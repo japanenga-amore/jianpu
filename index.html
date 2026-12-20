@@ -359,6 +359,7 @@ const A={
   opensong(id){const d=readSong(id);if(!d)return say('這首歌讀不出來'),stat();swap(d,id);save();panel();say('');stat()},
   delask(id){DEL=id;songFill()},
   delsong(id){
+    if(id===lib.cur&&ly){ly=null;PV=null;LEFT='';$('#ly-in').value='';lyShow()} // 沒填完的歌詞一起丟掉，免得又存回去
     DEL='';lib.list=lib.list.filter(x=>x.id!==id);try{localStorage.removeItem(SONG+id);localStorage.setItem(LIB,JSON.stringify(lib))}catch(e){}
     if(id===lib.cur){const n=[...lib.list].sort((a,b)=>b.t-a.t).find(x=>readSong(x.id));if(n)swap(readSong(n.id),n.id);else swap(fresh(),newId());save()}
     songFill();say('已刪除');stat()},
