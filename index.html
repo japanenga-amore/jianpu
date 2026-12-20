@@ -34,6 +34,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <button data-a="info"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>曲目資訊</button>
   <button data-a="lyric"><svg viewBox="0 0 24 24"><path d="M9 17V5l10-2v12"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/><path d="M4 22h16"/></svg>歌詞</button>
   <button data-a="sizes"><svg viewBox="0 0 24 24"><path d="M3 19L8.5 5 14 19M5 14.5h7M15.5 19l3-8 3 8M16.5 16.5h4"/></svg>字體行距</button>
+  <button data-a="meter"><svg viewBox="0 0 24 24"><path d="M4 12h6M14 12h6M5 9V4l-1.5 1M5.5 20c-2.5 0 3-3 1.5-4.6C6 14.500 4 15 4 16.500M18 20v-6l-3.500 4.200H19.500M18 9V3l-3.500 4.200H19.500"/></svg>變換拍號</button>
   <button data-a="rows"><svg viewBox="0 0 24 24"><path d="M3 6v12M9 6v12M15 6v12M21 6v12M3 12h18"/></svg>每行小節</button>
   <input type="file" id="file" accept=".json,application/json" multiple hidden>
   <hr>
@@ -55,7 +56,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .page{display:block;margin:0 auto 28px;background:#fff;border:1px solid var(--line);box-shadow:0 12px 40px -18px rgba(23,25,30,.22);user-select:none;-webkit-user-select:none}
 .page text{font-family:"Noto Sans JP","Noto Sans TC","Hiragino Sans",sans-serif;fill:var(--ink)}
 .page .n{font-weight:500}
-.page .meta{cursor:pointer}.page .meta:hover text{fill:var(--acc)}
+.page .meta,.page .meter{cursor:pointer}.page .meter:hover text{fill:var(--acc)}
+.page .meta:hover text{fill:var(--acc)}
 .page .meta text.ph,.page text.bn{fill:#767b86}
 .page .bn{cursor:pointer}.page .bn:hover{fill:var(--acc)}
 .page .cell,.page .slot{cursor:pointer}
@@ -152,11 +154,11 @@ dt{color:var(--ink)}dd{margin:0;color:var(--mute);text-align:right}
 .sz{display:grid;grid-template-columns:minmax(0,1fr) 44px 52px 44px;align-items:center;gap:0 4px;margin-top:10px}
 .sz label{grid-column:1/-1;margin:0}.sz input[type=range]{padding:0;border:0;height:44px;margin:0;accent-color:var(--acc)}
 .sz output{text-align:center;font-size:15px}.sz button{height:44px;border-radius:9px;background:var(--soft);font-size:20px}
-.seg{display:flex;gap:6px}.seg button{flex:1 1 0;height:44px;border-radius:9px;background:var(--soft);font-size:15px;white-space:nowrap;padding:0 4px}.seg button:first-child{flex-grow:1.7}.seg button.on{background:var(--acc);color:#fff}
+.seg{display:flex;gap:6px}.seg button{flex:1 1 0;height:44px;border-radius:9px;background:var(--soft);font-size:15px;white-space:nowrap;padding:0 4px}.seg button:first-child{flex-grow:1.7}.seg.even button:first-child{flex-grow:1}.grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.grid5 button{height:44px;border-radius:9px;background:var(--soft);font-size:15px;padding:0}.grid5 button.on,.seg button.on{background:var(--acc);color:#fff}
 .panel .ck{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:14px;font-size:15px;color:var(--ink)}.panel .ck input{width:20px;height:20px;margin:0;accent-color:var(--acc)}
-#rows p{font-size:14px;color:var(--mute);margin:8px 0 0}
+#meter p,#rows p{font-size:14px;color:var(--mute);margin:8px 0 0}
 #sizer{margin-top:14px;min-height:44px;padding:0 14px;border-radius:9px;background:var(--soft);font-size:14px}
-@media(max-width:760px){.panel{right:12px;top:12px}#sizes,#rows{top:auto;bottom:12px;max-height:56dvh}}
+@media(max-width:760px){.panel{right:12px;top:12px}#sizes,#rows,#meter{top:auto;bottom:12px;max-height:56dvh}}
 </style>
 <section id="songs" class="panel" hidden aria-label="歌曲清單">
   <header><h2>歌曲</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
@@ -192,6 +194,14 @@ dt{color:var(--ink)}dd{margin:0;color:var(--mute);text-align:right}
   <header><h2>字體大小與行距</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
   <div id="sizeb"></div>
   <button id="sizer" data-a="sizereset">全部恢復預設</button>
+</section>
+<section id="meter" class="panel" hidden aria-label="變換拍號">
+  <header><h2>變換拍號</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
+  <h3 id="mtH"></h3>
+  <div class="seg even" id="mtS"></div>
+  <h3>改成</h3>
+  <div class="grid5" id="mtT"></div>
+  <p id="mtP"></p>
 </section>
 <section id="rows" class="panel" hidden aria-label="每行小節數">
   <header><h2>每行小節數</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
@@ -286,19 +296,24 @@ function clean(d){
     const o=c?.hold?{hold:1}:{notes:(Array.isArray(c?.notes)?c.notes:[]).filter(n=>n&&/^[0-7-]$/.test(n.n)).map(n=>{
       const q={n:String(n.n),o:I(n.o,-2,2),a:['#','b','n'].includes(n.a)?n.a:'',d:n.d?1:0,l:I(n.l,0,4)};
       if(n.ss)q.ss=1;if(n.se)q.se=1;if(Array.isArray(n.ly)&&n.ly.some(Boolean))q.ly=n.ly.slice(0,12).map(t);return q})};
-    if(c?.man&&!o.hold)o.man=1;if(Number.isInteger(c?.tup))o.tup=I(c.tup,0,9);if([2,3,4].includes(c?.row))o.row=c.row;if(c?.bar)o.bar=1;return o});
+    if(c?.man&&!o.hold)o.man=1;if(Number.isInteger(c?.tup))o.tup=I(c.tup,0,9);if([2,3,4].includes(c?.row))o.row=c.row;if(c?.bar)o.bar=1;if(TS.includes(c?.ts)){o.ts=c.ts;if(Number.isInteger(c.tsn)&&c.tsn>0)o.tsn=Math.min(999,c.tsn)}return o});
   if(!beats.length)beats.push(blank());
   return {meta:{title:t(m.title),key:KEYS.includes(m.key)?m.key:'C',ts:TS.includes(m.ts)?m.ts:'4/4',tempo:t(m.tempo).replace(/\D/g,'').slice(0,3),words:t(m.words),music:t(m.music),singer:t(m.singer)},beats,cur:0,fonts:d.fonts,lyr:d.lyr,per:d.per,one:d.one};
 }
 
 /* ---------- 時值 ---------- */
 const ts=()=>S.meta.ts.split('/').map(Number);
-const L0=()=>Math.max(0,Math.log2(ts()[1]/4));
+// 中途變換拍號：記在那一小節的第一拍。c.ts＝新拍號；c.tsn＝只用幾小節，之後自動轉回（沒有就一直用下去）
+let MT=new WeakMap(), BN='4/4'; // MT：每一拍目前的拍號；BN：再往後新的一小節會用的拍號
+const tsOf=c=>MT.get(c)||MT.get(S.beats[S.beats.indexOf(c)-1])||S.meta.ts;
+const den=c=>+tsOf(c).split('/')[1];
+const capOf=t=>{const [a,b]=t.split('/');return a*4/b};
+const L0=c=>Math.max(0,Math.log2(den(c)/4));
 const cap=()=>ts()[0]*4/ts()[1];
 const empty=c=>!c.hold&&!c.notes.length;
 function lines(c){
   if(c.man)return c.notes.map(x=>x.l);
-  const k=c.notes.length,b=L0();
+  const k=c.notes.length,b=L0(c);
   if(k===2&&c.notes.filter(x=>x.d).length===1)return c.notes.map(x=>b+(x.d?1:2));
   return c.notes.map(()=>b+(k<2?0:k<4?1:k<8?2:3));
 }
@@ -311,27 +326,44 @@ function tup(c){
 }
 function dur(c){
   if(c.hold)return 1;
-  if(empty(c))return 1/2**L0();
+  if(empty(c))return 1/2**L0(c);
   const t=tup(c),f=t===3?2/3:t?4/t:1;
   return lines(c).reduce((s,l,i)=>s+(c.notes[i].d?1.5:1)/2**l,0)*f;
 }
-function bars(){
-  const out=[];let b=null,m=cap();
-  S.beats.forEach((c,i)=>{ if(!b)out.push(b={from:i,to:i,sum:0}); b.to=i;b.sum+=dur(c); if(b.sum>m-1e-6||c.bar){b.full=true;b.over=b.sum>m+1e-6?b.sum-m:0;b.less=b.sum<m-1e-6?m-b.sum:0;b=null} });
-  return out;
+function bars(prune){
+  const out=[];let b=null,base=S.meta.ts,tmp='',left=0,last=base;
+  const now=()=>left?tmp:base, end=()=>{b=null;if(left)left--};
+  S.beats.forEach((c,i)=>{
+    if(c.ts&&prune&&!left&&c.ts===base&&(!b||c.tsn)){delete c.ts;delete c.tsn} // 跟前面一樣，不用記
+    if(c.ts){
+      if(b){b.full=true;b.less=b.cap-b.sum;end()} // 新拍號一定從新的一小節開始
+      if(c.tsn){tmp=c.ts;left=c.tsn}else{base=c.ts;left=0;if(prune&&i===0){S.meta.ts=c.ts;delete c.ts;last=base}}
+    }
+    if(!b){const t=now();out.push(b={from:i,to:i,sum:0,ts:t,cap:capOf(t),den:+t.split('/')[1],chg:t!==last});last=t}
+    MT.set(c,b.ts);b.to=i;b.sum+=dur(c);
+    if(b.sum>b.cap-1e-6||c.bar){b.full=true;b.over=b.sum>b.cap+1e-6?b.sum-b.cap:0;b.less=b.sum<b.cap-1e-6?b.cap-b.sum:0;end()}
+  });
+  BN=now();return out;
+}
+const keepTs=(c,old)=>{if(old?.ts){c.ts=old.ts;if(old.tsn)c.tsn=old.tsn}return c}; // 換掉一拍時保留它的拍號記號
+function drop(a,n){ // 刪掉幾拍；拍號記號如果還管到後面，就交給下一拍
+  const B=bars(),at=i=>B.findIndex(b=>i>=b.from&&i<=b.to),nx=S.beats[a+n];let m=-1;
+  for(let i=a;i<a+n;i++)if(S.beats[i]?.ts)m=i;
+  if(m>=0&&nx&&!nx.ts){const c=S.beats[m],k=at(a+n)-at(m);if(!c.tsn)nx.ts=c.ts;else if(c.tsn>k){nx.ts=c.ts;nx.tsn=c.tsn-k}}
+  S.beats.splice(a,n);
 }
 
 /* ---------- 編輯 ---------- */
 const C=()=>S.beats[S.cur];
 function say(t){flash=t;clearTimeout(flashT);flashT=setTimeout(()=>{flash='';stat()},3500)}
-function edit(fn){const before=snap();const r=fn();if(snap()!==before){undo.push(before);if(undo.length>400)undo.shift();redo=[];save()}draw();return r}
+function edit(fn){const before=snap();const r=fn();bars(true);if(snap()!==before){undo.push(before);if(undo.length>400)undo.shift();redo=[];save()}draw();return r}
 function go(i){
   range=null;mic=-1;
-  if(i!==S.cur&&empty(C())&&S.beats.length>1){S.beats.splice(S.cur,1);if(i>S.cur)i--}
+  if(i!==S.cur&&empty(C())&&S.beats.length>1){drop(S.cur,1);if(i>S.cur)i--}
   S.cur=Math.max(0,Math.min(S.beats.length-1,i));
 }
 function next(){ if(S.cur<S.beats.length-1)go(S.cur+1); else if(!empty(C())){mic=-1;range=null;S.beats.push(blank());S.cur++} }
-function insertAfter(c){ if(empty(C()))S.beats[S.cur]=c; else S.beats.splice(++S.cur,0,c) }
+function insertAfter(c){ if(empty(C()))S.beats[S.cur]=keepTs(c,C()); else S.beats.splice(++S.cur,0,c) }
 const target=()=>{const c=C();return c.hold?null:c.notes[mic>=0?mic:c.notes.length-1]};
 function need(fn){const x=target();if(!x){say('先輸入一個音，再加記號');return}fn(x)}
 const A={
@@ -339,7 +371,7 @@ const A={
     range=null;
     if(mic>=0){C().notes[mic].n=v;if(v==='0'){C().notes[mic].o=0;C().notes[mic].a='';delete C().notes[mic].ly}return}
     if(C().hold||C().notes.length>=8)insertAfter(blank());
-    const c=C(),ls=c.man&&c.notes.length?c.notes[c.notes.length-1].l:L0();
+    const c=C(),ls=c.man&&c.notes.length?c.notes[c.notes.length-1].l:L0(c);
     c.notes.push({n:v,o:0,a:'',d:0,l:ls});
   })},
   hold(){if(mic>=0)return say('延長音要先按 Enter 離開微調'),stat();edit(()=>{range=null;if(S.cur===0&&empty(C()))return say('延長音前面要先有一個音');insertAfter({hold:1})})},
@@ -438,6 +470,15 @@ const A={
   lymerge(){A.lyjoin(t=>{if(!t[0]||!t[1])return '請點要合併的第一個字，例如「こう」就點「こ」';t[0]+=t[1];t.splice(1,1);t.push('')})},
   lysplit(){A.lyjoin(t=>{const u=syl(t[0]);if(u.length<2)return '這裡只有一個字，不用拆';if(t.at(-1))return '最後一個音已經有字，後面沒有位置可以拆';t.splice(0,1,u[0],u.slice(1).join(''));t.pop()})},
   rows(){panel('#rows');rowFill()},
+  meter(){if(ly)A.lyend();panel('#meter');meterFill()},
+  mscope(v){MS=v;meterFill()},
+  mset(t){
+    const B=bars(),[a,z]=span(),b=B.find(q=>a>=q.from&&a<=q.to),e=B.find(q=>z>=q.from&&z<=q.to),c=S.beats[b.from];
+    if(MS==='on')edit(()=>{c.ts=t;delete c.tsn});
+    else{let sum=0;for(const q of B)if(q.from>=b.from&&q.to<=e.to)sum+=q.sum;
+      const n=range&&e!==b?Math.max(1,Math.round(sum/capOf(t))):1;
+      edit(()=>{const was=B[B.indexOf(b)-1];c.ts=t;c.tsn=n;if(!was&&t===S.meta.ts){delete c.ts;delete c.tsn}})}
+    say(`第 ${B.indexOf(b)+1} 小節${MS==='on'?'起':''}改成 ${t}`);stat()},
   perall(n){edit(()=>{S.per=n})},
   perrow(n){edit(()=>{const R=ROWS.find(q=>S.cur>=q.bars[0].from&&S.cur<=q.bars.at(-1).to),c=R&&S.beats[R.bars[0].from];if(!c)return;if(n)c.row=n;else delete c.row})},
   sizes(){panel('#sizes');sizeFill()},
@@ -451,20 +492,28 @@ const A={
   ext(v){const a=range?range.a:S.cur,b=Math.max(0,Math.min(S.beats.length-1,(range?range.b:S.cur)+v));mic=-1;range={a,b};draw()},
   ins(){edit(()=>{mic=-1;range=null;if(!empty(C()))S.beats.splice(++S.cur,0,blank())})},
   back(){edit(()=>{
-    if(range){const [a,b]=span();S.beats.splice(a,b-a+1);if(!S.beats.length)S.beats=[blank()];S.cur=Math.max(0,Math.min(a,S.beats.length-1));range=null;return}
+    if(range){const [a,b]=span();drop(a,b-a+1);if(!S.beats.length)S.beats=[blank()];S.cur=Math.max(0,Math.min(a,S.beats.length-1));range=null;return}
     const c=C();
     if(mic>=0){c.notes.splice(mic,1);if(!c.notes.length)mic=-1;else mic=Math.min(mic,c.notes.length-1)}
-    else if(c.hold)S.beats[S.cur]=blank();
+    else if(c.hold)S.beats[S.cur]=keepTs(blank(),c);
     else if(c.notes.length)c.notes.pop();
-    else if(S.beats.length>1){S.beats.splice(S.cur,1);S.cur=Math.max(0,S.cur-1)}
-    const d=C();if(!d.hold&&!d.notes.length)S.beats[S.cur]=blank();
+    else if(S.beats.length>1){drop(S.cur,1);S.cur=Math.max(0,S.cur-1)}
+    const d=C();if(!d.hold&&!d.notes.length)S.beats[S.cur]=keepTs(blank(),d);
   })},
   selbar(i){const b=bars().find(b=>(i??S.cur)>=b.from&&(i??S.cur)<=b.to);mic=-1;range={a:b.from,b:b.to};S.cur=b.to;say('已選一小節，可以複製或刪除');draw()},
-  copy(){const [a,b]=span();const x=S.beats.slice(a,b+1).filter(c=>!empty(c)).map(({row,...c})=>c);if(!x.length)say('這一拍是空的');else{clip=JSON.stringify(x);say(`已複製 ${x.length} 拍`)}stat()},
+  copy(){ // 複製整小節時，連同它的拍號一起記下來
+    const [a,b]=span(),B=bars(),whole=B.some(q=>q.from===a)&&B.some(q=>q.to===b&&q.full),first=new Map(B.map(q=>[q.from,q.ts]));
+    const x=[];for(let i=a;i<=b;i++){const {row,ts,tsn,...c}=S.beats[i];if(empty(c))continue;if(whole&&first.has(i))c._t=first.get(i);x.push(c)}
+    if(!x.length)say('這一拍是空的');else{clip=JSON.stringify(x);say(`已複製 ${x.length} 拍`)}stat()},
   cut(){A.copy();if(clip){if(!range)range={a:S.cur,b:S.cur};A.back()}},
   paste(){if(!clip)return say('還沒有複製任何東西'),stat();edit(()=>{
     const x=JSON.parse(clip);let at=range?span()[1]+1:S.cur+1;
-    if(!range&&empty(C()))S.beats.splice(--at,1);
+    let old=null;if(!range&&empty(C())){old=S.beats.splice(--at,1)[0];if(!S.beats.length)S.beats=[]}
+    const B=bars(),next=S.beats[at],line=at===0||B.some(q=>q.to===at-1&&q.full),eff=old?.ts||(next?tsOf(next):BN);
+    if(line&&x[0]._t&&x.some(c=>c._t&&c._t!==eff)){ // 拍號不同：只讓貼上的小節用自己的拍號，後面照舊
+      let run=null;for(const c of x)if(c._t){if(run&&run.ts===c._t)run.tsn++;else{run=c;c.ts=c._t;c.tsn=1}}
+    }else if(old)keepTs(x[0],old);
+    for(const c of x)delete c._t;
     S.beats.splice(at,0,...x);S.cur=at+x.length-1;range=null;mic=-1;say(`已貼上 ${x.length} 拍`)})},
   undo(){step(undo,redo,'沒有可以還原的動作')},
   redo(){step(redo,undo,'沒有可以重做的動作')},
@@ -479,7 +528,7 @@ function slurs(){const st=[],out=[];for(const p of noteList()){if(p.x.se&&st.len
 const span=()=>range?[Math.min(range.a,range.b),Math.max(range.a,range.b)]:[S.cur,S.cur];
 function step(from,to,none){if(!from.length){say(none);return stat()}to.push(snap());S=JSON.parse(from.pop());norm();mic=-1;range=null;PV=null;if(ly&&(!lyX()||lyX().n==='0'||ly.v>=S.lyr))ly=null;save();lyShow(true);if(!$('#sizes').hidden)sizeFill();if(!$('#info').hidden)fill();draw()}
 function setZoom(z){zoom=Math.round(Math.max(.5,Math.min(2,z))*10)/10;draw()}
-function panel(id){for(const p of ['#info','#help','#sizes','#rows','#songs','#pdfp'])$(p).hidden=p!==id||!$(p).hidden;if(!id||$(id).hidden)document.activeElement?.blur()}
+function panel(id){for(const p of ['#info','#help','#sizes','#rows','#songs','#pdfp','#meter'])$(p).hidden=p!==id||!$(p).hidden;if(!id||$(id).hidden)document.activeElement?.blur()}
 
 let DEL='', BUSY=false, PICK=[]; // PICK：要一起輸出的歌，照勾選順序
 const songsByTime=()=>[...lib.list].sort((a,b)=>b.t-a.t);
@@ -661,6 +710,15 @@ async function makePDF(ids){ // ids：要輸出的歌；沒給就是目前這首
   put(`xref\n0 ${n}\n0000000000 65535 f \n`+Array.from({length:n-1},(_,i)=>String(off[i+1]).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${n}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${at}\n%%EOF\n`);
   return {name,blob:new Blob(parts,{type:'application/pdf'}),miss:[...miss]};
 }
+let MS='on'; // 變換拍號的範圍：on＝從這裡開始，one＝只有這一小節
+function meterFill(){
+  if($('#meter').hidden)return;
+  const B=bars(),[a,z]=span(),i=B.findIndex(q=>a>=q.from&&a<=q.to),k=B.findIndex(q=>z>=q.from&&z<=q.to),many=range&&k>i;
+  $('#mtH').textContent=many?`第 ${i+1}–${k+1} 小節`:`第 ${i+1} 小節`;
+  $('#mtS').innerHTML=[['on','從這裡開始'],['one',many?'只有選取的小節':'只有這一小節']].map(([v,t])=>`<button data-a="mscope" data-v="${v}" class="${v===MS?'on':''}" aria-pressed="${v===MS}">${t}</button>`).join('');
+  $('#mtT').innerHTML=TS.map(t=>`<button data-a="mset" data-v="${t}" class="${t===B[i].ts?'on':''}" aria-pressed="${t===B[i].ts}">${t}</button>`).join('');
+  $('#mtP').textContent=(MS==='on'?'從這一小節一直用到下一次變換。要轉回來，點後面的小節再選一次。':'用完會自動轉回原本的拍號。')+'要改別的小節，直接點譜面。';
+}
 let ROWS=[], FIT=1; // FIT：排成一頁時縮小的比例
 function rowFill(){
   if($('#rows').hidden)return;
@@ -747,9 +805,9 @@ function header(W,M,sm){
   else s+=t('ts',m.ts,'',M,y+ls,fi,'start')+`<g class="meta" data-f="tempo" transform="translate(${M} ${r1(y+ls*2)}) scale(${r1(fi/16*100)/100})"><ellipse class="k" cx="4" cy="-1" rx="4" ry="3" transform="rotate(-20 4 -1)"/><path class="s" stroke-width="1.3" d="M7.6 -2v-15"/><text x="14" y="2" font-size="16"${m.tempo?'':' class="ph"'}>=${esc(m.tempo||'速度')}</text></g>`;
   return {s,end:Math.max(ty+tf*.36,y+ls*2)};
 }
-const beatsTxt=v=>{const b=v*ts()[1]/4,r=Math.round(b*100)/100;return String(r)};
+const beatsTxt=(v,d)=>{const b=v*d/4,r=Math.round(b*100)/100;return String(r)};
 function render(sm,W){ // 排版，回傳每一頁的 SVG
-  const M=sm?14:60, H=1123;
+  const M=sm?14:60, H=1123;bars(); // 先算好每一拍的拍號
   let K=S.fonts.note/F, IW=(W-2*M)/K;const G=F*.85; // 音符一律以 28 為底來排，再整行放大縮小
   LF=S.fonts.lyric/K;LH=S.fonts.lead/100;LAY=new Map();POS={};LOW=8;
   for(const c of S.beats)if(c.notes?.length){const l=lines(c);c.notes.forEach((n,k)=>{LOW=Math.max(LOW,l[k]?3+l[k]*4:0,n.o<0?11+l[k]*4+(-n.o-1)*6:0)})}
@@ -760,7 +818,7 @@ function render(sm,W){ // 排版，回傳每一頁的 SVG
   DOWN=S.lyr?LOW+7+LF*1.2+(S.lyr-1)*LF*LH+24-16*t:Math.max(LOW+8,38-16*t);
   top=HD.end+(sm?10:42-26*t)+UP*K;bot=56-16*t;
   B.forEach((b,bi)=>{
-    b.no=bi+1;b.n=b.to-b.from+1;b.w=0;for(let i=b.from;i<=b.to;i++)b.w+=cw(S.beats[i]);
+    b.no=bi+1;b.n=b.to-b.from+1;b.tw=b.chg?(b.ts.length>3?30:23):0;b.w=b.tw;for(let i=b.from;i<=b.to;i++)b.w+=cw(S.beats[i]);
     const own=S.beats[b.from].row||0,wide=row&&row.w+b.w+(row.n+b.n)*(!sm&&row.bars.length<2?F*.31:G)>IW; // 電腦上盡量每行至少 2 小節
     if(!row||(sm?wide||row.bars.length>=(S.per||4):own||(row.max?row.bars.length>=row.max:wide||row.bars.length>=4)))rows.push(row={bars:[],w:0,n:0,max:sm?0:own||S.per});
     row.bars.push(b);row.w+=b.w;row.n+=b.n;
@@ -785,9 +843,11 @@ function render(sm,W){ // 排版，回傳每一頁的 SVG
     for(const b of r.bars){
       const bw=b.w+g*b.n,w=b.over||b.less;
       if(w)s+=`<rect class="over" x="${r1(x+3)}" y="-64" width="${r1(bw-6)}" height="94" rx="6"/>`;
-      s+=`<text class="bn${w?' overt':''}" data-b="${b.from}" x="${r1(x+6)}" y="-52" font-size="11">${b.no}${b.over?`　多 ${beatsTxt(b.over)} 拍`:b.less?`　少 ${beatsTxt(b.less)} 拍`:''}</text>`;
+      s+=`<text class="bn${w?' overt':''}" data-b="${b.from}" x="${r1(x+6)}" y="-52" font-size="11">${b.no}${b.over?`　多 ${beatsTxt(b.over,b.den)} 拍`:b.less?`　少 ${beatsTxt(b.less,b.den)} 拍`:''}</text>`;
       if(x===0)s+=`<path class="s" stroke-width="1.2" d="M0 -28v40"/>`;
-      let cx=x+g/2;for(let i=b.from;i<=b.to;i++){s+=cellSvg(S.beats[i],i,cx,0,ri);cx+=cw(S.beats[i])+g}
+      if(b.chg){const [u,v]=b.ts.split('/'),mx=r1(x+b.tw/2+3),h=b.ts.length>3?9:6;
+        s+=`<g class="meter" data-t="${b.from}"><rect x="${r1(x+2)}" y="-32" width="${b.tw+2}" height="46" fill="transparent"/><text x="${mx}" y="-11.5" font-size="17" text-anchor="middle">${u}</text><path class="s" stroke-width="1.2" stroke-linecap="butt" d="M${r1(mx-h)} -8H${r1(mx+h)}"/><text x="${mx}" y="7.5" font-size="17" text-anchor="middle">${v}</text></g>`}
+      let cx=x+b.tw+g/2;for(let i=b.from;i<=b.to;i++){s+=cellSvg(S.beats[i],i,cx,0,ri);cx+=cw(S.beats[i])+g}
       x+=bw;const fx=x+(x<IW/sc-6?5:0);
       if(b===lastB)s+=`<path class="s" stroke-width="1.2" stroke-linecap="butt" d="M${r1(fx-6.5)} ${b.full?'-28v40':'12v-40'}"/><path class="s fin" stroke-width="3.4" stroke-linecap="butt" d="M${r1(fx-1.1)} 12V-28"/>`; // 結尾：一細一粗
       else if(b.full)s+=`<path class="s" stroke-width="1.2" d="M${r1(x)} -28v40"/>`;
@@ -806,7 +866,7 @@ function render(sm,W){ // 排版，回傳每一頁的 SVG
 function draw(){
   const sm=small(), desk=$('#desk'), st=desk.scrollTop,sl=desk.scrollLeft;
   desk.innerHTML=render(sm,sm?Math.max(300,(desk.clientWidth||360)/zoom):794).join('');
-  desk.scrollTop=st;desk.scrollLeft=sl;rowFill();
+  desk.scrollTop=st;desk.scrollLeft=sl;rowFill();meterFill();
   const at=range?range.b:S.cur,el=desk.querySelector(ly?".slot.sel":`[data-c="${at}"]`);
   if(el){const a=el.getBoundingClientRect(),d=desk.getBoundingClientRect();
     if(ly||S.cur||S.beats.length>1){if(a.bottom>d.bottom-16)desk.scrollTop+=a.bottom-d.bottom+50;else if(a.top<d.top+8)desk.scrollTop-=d.top-a.top+50}
@@ -815,12 +875,12 @@ function draw(){
 }
 function stat(){
   const B=bars(),bi=B.findIndex(b=>S.cur>=b.from&&S.cur<=b.to),b=B[bi];
-  let acc=0;for(let i=b.from;i<S.cur;i++)acc+=dur(S.beats[i])*ts()[1]/4;
+  let acc=0;for(let i=b.from;i<S.cur;i++)acc+=dur(S.beats[i])*b.den/4;
   $('#pos').innerHTML=range?`已選 <b>${span()[1]-span()[0]+1}</b> 拍`:`第 <b>${bi+1}</b> 小節 第 <b>${Math.floor(acc+1.001)}</b> 拍`+(ly?`　歌詞第 <b>${ly.v+1}</b> 行`:'');
   $('#mode').hidden=mic<0;
   const lb=$('#lenbar');lb.hidden=mic<0||!!ly;
   if(!lb.hidden){
-    const c=C(),l=lines(c)[mic],d=ts()[1]/4,f=v=>({.125:'⅛',.25:'¼',.5:'½'})[v]||beatsTxt(v/d),all=Math.round(dur(c)*d*100)/100,L=Math.max(3,l);
+    const c=C(),l=lines(c)[mic],d=b.den/4,f=v=>({.125:'⅛',.25:'¼',.5:'½'})[v]||beatsTxt(v/d,b.den),all=Math.round(dur(c)*d*100)/100,L=Math.max(3,l);
     $('#lenh').innerHTML=`第 <b>${mic+1}</b> 個音的長短　<span${all%1?' class="w"':''}>這一格合計 ${all} 拍</span>`;
     $('#lens').innerHTML=Array.from({length:L+1},(_,k)=>`<button data-a="setlen" data-v="${k}" class="${k===l?'on':''}" aria-pressed="${k===l}">${f(d/2**k)} 拍</button>`).join('')+`<button data-a="dot" class="${c.notes[mic].d?'on':''}">附點</button>`;
   }$('#pad .mic')?.classList.toggle('on',mic>=0);
@@ -832,7 +892,7 @@ function stat(){
 /* ---------- 鍵盤：看實體按鍵位置，注音輸入法開著也能用 ---------- */
 const PLAIN={Tab:()=>A.next(),ArrowRight:()=>A.right(),ArrowLeft:()=>A.left(),ArrowUp:()=>A.oct(1),ArrowDown:()=>A.oct(-1),Enter:()=>A.micro(),NumpadEnter:()=>A.micro(),
   Escape:()=>{mic=-1;range=null;draw()},Backspace:()=>A.back(),Delete:()=>A.back(),Period:()=>A.dot(),NumpadDecimal:()=>A.dot(),Minus:()=>A.hold(),NumpadSubtract:()=>A.hold(),
-  BracketLeft:()=>A.len(1),BracketRight:()=>A.len(-1),KeyB:()=>A.acc('b'),KeyN:()=>A.acc('n'),KeyT:()=>A.trip(),KeyI:()=>A.ins(),KeyS:()=>A.slur(),KeyL:()=>A.lyric()};
+  BracketLeft:()=>A.len(1),BracketRight:()=>A.len(-1),KeyB:()=>A.acc('b'),KeyN:()=>A.acc('n'),KeyT:()=>A.trip(),KeyI:()=>A.ins(),KeyS:()=>A.slur(),KeyL:()=>A.lyric(),KeyM:()=>A.meter()};
 addEventListener('keydown',e=>{
   if(e.target.id==='ly-in')return lyKey(e);
   const inField=e.target.closest?.('input,select,textarea');
@@ -853,7 +913,7 @@ addEventListener('keydown',e=>{
   }
   const d=/^(?:Digit|Numpad)([0-7])$/.exec(k);
   if(d)return done(()=>A.digit(d[1]));
-  if(k==='Escape'&&(!$('#help').hidden||!$('#info').hidden))return done(()=>panel());
+  if(k==='Escape'&&['#help','#info','#meter','#rows','#sizes','#songs','#pdfp'].some(q=>!$(q).hidden))return done(()=>panel());
   if(PLAIN[k])done(PLAIN[k]);
 });
 
@@ -878,10 +938,12 @@ $('#ly-in').addEventListener('input',e=>{ // 邊打邊預覽
 $('#desk').addEventListener('click',e=>{
   const m=e.target.closest('[data-f]'),b=e.target.closest('[data-b]'),c=e.target.closest('[data-c]');
   if(m)return $('#info').hidden?A.info(m.dataset.f):$('#f-'+m.dataset.f).focus();
-  if($('#rows').hidden)panel();
+  if($('#rows').hidden&&$('#meter').hidden)panel();
   const sl=e.target.closest('[data-l]');
   if(sl){const x=S.beats[+sl.dataset.i].notes[+sl.dataset.k],v=+sl.dataset.l;if(ly)A.lyfill(true);if($('#ly-in').value!==LEFT)$('#ly-in').value='';lySel(noteList().find(p=>p.x===x),v);return lyShow()}
   if(ly){A.lyend();if(ly)return}
+  const mt=e.target.closest('[data-t]');
+  if(mt){go(+mt.dataset.t);draw();if($('#meter').hidden)A.meter();return}
   if(b)return A.selbar(+b.dataset.b);
   if(!c){range=null;return draw()}
   const i=+c.dataset.c;
@@ -890,7 +952,7 @@ $('#desk').addEventListener('click',e=>{
   go(i);mic=n&&many&&!again?k:-1;draw(); // 一拍有好幾個音：點哪個就選哪個，再點一次選回整拍
 });
 document.addEventListener('mousedown',e=>{if(e.target.closest('#bar button,#pad button,#lybar button,#lenbar button'))e.preventDefault()});
-document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;a==='size'?A.size(v,+b.dataset.d):a==='digit'?A.digit(v):/song$|^delask$/.test(a)?A[a](v):a==='acc'?A.acc(v):v?A[a](+v):A[a]()});
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;a==='mset'||a==='mscope'?A[a](v):a==='size'?A.size(v,+b.dataset.d):a==='digit'?A.digit(v):/song$|^delask$/.test(a)?A[a](v):a==='acc'?A.acc(v):v?A[a](+v):A[a]()});
 addEventListener('focus',stat);addEventListener('blur',stat);
 let rw=0;new ResizeObserver(()=>{const w=$('#desk').clientWidth;if(Math.abs(w-rw)>1){rw=w;draw()}}).observe($('#desk'));
 
@@ -973,7 +1035,7 @@ $('#pad').innerHTML=[...'12345670'].map(d=>`<button class="d" data-a="digit" dat
  [['oct',1,'高音'],['oct',-1,'低音'],['acc','#','♯',1],['acc','b','♭',1],['acc','n','♮',1],['dot','','附點'],['hold','','—'],['trip','','三連'],
   ['left','','←',1],['right','','→',1],['len',1,'加線'],['len',-1,'減線'],['micro','','微調',0,'mic'],['ins','','插入'],['slur','','連線'],['back','','刪除']]
  .map(([a,v,t,s,c])=>`<button class="${s?'sym ':''}${c||''}" data-a="${a}"${v!==''?` data-v="${v}"`:''}>${t}</button>`).join('');
-$('#helpb').innerHTML=[['音符',[['輸入音符、休止符','1–7、0'],['同一拍繼續打','自動平分長短'],['延長一拍','-'],['刪除','Backspace'],['插入一個空拍','I']]],
+$('#helpb').innerHTML=[['音符',[['輸入音符、休止符','1–7、0'],['同一拍繼續打','自動平分長短'],['延長一拍','-'],['刪除','Backspace'],['插入一個空拍','I'],['中途變換拍號','M']]],
  ['移動',[['下一拍','Tab 或 →'],['上一拍','←']]],
  ['時值',[['變快（加線）','['],['變慢（減線）',']'],['三連音開關','T'],['連音線（連到下一個音）','S'],['連音線（連多拍）','Shift + → 選取後按 S']]],
  ['拍內微調',[['選一個音','直接點它，或按 Enter'],['選回整拍','再點一次，或按 Enter'],['改這個音的長短','[ ]，或按下方的按鈕'],['換到前後一個音','← →'],['替換這個音','1–7、0'],['刪除這個音','Backspace']]],
