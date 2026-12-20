@@ -230,7 +230,7 @@ let mic=-1, range=null, clip=null, undo=[], redo=[], zoom=1, flash='', flashT;
 const snap=()=>JSON.stringify(S);
 const valid=d=>d&&d.meta&&Array.isArray(d.beats)&&d.beats.length&&d.beats.every(c=>c&&(c.hold||Array.isArray(c.notes)));
 const FD={title:30,note:28,lyric:16,lead:140,info:16}, FR={title:[16,60,'曲名'],note:[16,56,'簡譜數字'],lyric:[10,40,'歌詞'],lead:[110,300,'歌詞行距（兩行以上才看得出來）',10],info:[10,28,'其他文字（調號、詞曲唱）']};
-let LC=null; // 複製的整行歌詞：{id, n, a:每個音的字, text:可以貼到別處的文字}
+let LC=null; // 複製的整行歌詞：{id, n, at:從第幾個音開始, a:每個音的字, whole:是不是整首, text:可以貼到別處的文字}
 let ly=null, PV=null, LEFT='', LAT=''; // ly：正在填的歌詞位置 {v:第幾行,i,k}；PV：打字時的預覽
 function norm(){ // 補齊新欄位，並把舊檔「整小節一串」的歌詞分到每個音
   S.meta.singer??='';S.one=S.one!==false;
@@ -445,19 +445,21 @@ const A={
   lymove(d){const N=lyNotes(),j=N.findIndex(p=>p.x===lyX());lySel(N[Math.max(0,Math.min(N.length-1,j+d))],ly.v);draw();$('#ly-in').focus()},
   lyrow(v){A.lyfill(true);ly.v=Math.max(0,Math.min(S.lyr-1,v));draw();lyShow()},
   lyadd(){A.lyfill(true);if(S.lyr>=12)return say('最多 12 行歌詞'),stat();edit(()=>{S.lyr++});if(ly)ly.v=S.lyr-1;lyShow();say('已加一行歌詞');stat()},
-  lycopy(){
-    A.lyfill(true);const v=ly.v,N=noteList(),a=N.map(p=>p.x.ly?.[v]||'');
-    if(!a.some(Boolean)){say(`第 ${v+1} 行還沒有歌詞`);stat();return $('#ly-in').focus()}
+  lycopyall(){A.lycopy(true)},
+  lycopy(whole){ // 平常只複製游標所在那一排譜下面的一行
+    A.lyfill(true);const v=ly.v,all=noteList(),R=lyRow(),N=whole===true?all:all.filter(p=>p.i>=R.from&&p.i<=R.to),a=N.map(p=>p.x.ly?.[v]||''),name=whole===true?'整首':R.name;
+    if(!a.some(Boolean)){say(`${name}的第 ${v+1} 行還沒有歌詞${whole===true?'':'，請先點要複製的那一排'}`);stat();return $('#ly-in').focus()}
     const sung=sungSet(),t=N.map((p,j)=>sung.has(p.x)||a[j]?a[j]||'_':null).filter(x=>x!==null);while(t.at(-1)==='_')t.pop();
-    LC={id:lib.cur,n:N.length,a,text:t.map(w=>w!=='_'&&syl(w).length>1?`(${w})`:w).join('')};
+    LC={id:lib.cur,n:all.length,at:all.indexOf(N[0]),a,whole:whole===true,text:t.map(w=>w!=='_'&&syl(w).length>1?`(${w})`:w).join('')};
     navigator.clipboard?.writeText(LC.text).catch(()=>{});
-    lyShow();say(`已複製第 ${v+1} 行歌詞。換到別行按「貼上整行」`);stat()},
+    lyShow();say(`已複製${name}的第 ${v+1} 行歌詞`);stat()},
   lypaste(){
-    if(!LC)return;const el=$('#ly-in'),v=ly.v,N=noteList();el.value='';LEFT='';PV=null;
-    if(LC.id===lib.cur&&LC.n===N.length){ // 同一首歌：每個字貼在原本的音下面
-      const had=N.some(p=>p.x.ly?.[v]);edit(()=>N.forEach((p,j)=>{if(p.x.n!=='0')setLy(p.x,v,LC.a[j])}));
+    if(!LC)return;const el=$('#ly-in'),v=ly.v,all=noteList(),to=all.slice(LC.at,LC.at+LC.a.length),R=lyRow();el.value='';LEFT='';PV=null;
+    if(LC.id===lib.cur&&LC.n===all.length&&(LC.whole||to.some(p=>p.i>=R.from&&p.i<=R.to))){ // 同一排：每個字貼在原本的音下面
+      const had=to.some((p,j)=>p.x.ly?.[v]&&p.x.ly[v]!==LC.a[j]);edit(()=>to.forEach((p,j)=>{if(p.x.n!=='0')setLy(p.x,v,LC.a[j])}));
       lyShow();say(`已貼到第 ${v+1} 行${had?'，原本的歌詞被換掉了，按「還原」可以救回':''}`);return stat()}
-    lySel(lyNotes()[0],v);lyShow();lyText(LC.text);say('音符跟複製時不同，請看藍字預覽，確認後按 Enter 填入');stat()},
+    if(LC.whole)lySel(lyNotes()[0],v); // 別排或別首：從選到的音開始，先預覽
+    lyShow();lyText(LC.text);say('請看藍字預覽，確認後按 Enter 填入');stat()},
   lydel(){const v=ly.v;PV=null;$('#ly-in').value='';edit(()=>{for(const p of noteList())if(p.x.ly){p.x.ly.splice(v,1);if(!p.x.ly.some(Boolean))delete p.x.ly}S.lyr--});
     if(!S.lyr)ly=null;else ly.v=Math.min(v,S.lyr-1);lyShow();say(`已刪除第 ${v+1} 行歌詞，按「還原」可以救回`);stat()},
   lyclear(){edit(()=>setLy(lyX(),ly.v,''));$('#ly-in').focus()},
@@ -746,11 +748,15 @@ function rowFill(){
   $('#oneck').checked=S.one;
   $('#rMsg').textContent=fitTxt()+(small()?'手機螢幕較窄，排不下時會自動減少；電腦上的 A4 譜面會照這裡的設定。':t.length?`第 ${t.join('、')} 小節太密，音符已自動縮小。可以把那一行改少一點。`:'自動：依照音符和歌詞的密度，每行排 1 到 4 小節。點別的小節，可以單獨設定那一行。');
 }
+function lyRow(){ // 游標所在的那一排譜
+  const R=ROWS.find(q=>ly.i>=q.bars[0].from&&ly.i<=q.bars.at(-1).to)||ROWS[0],a=R.bars[0],b=R.bars.at(-1);
+  return {from:a.from,to:b.to,name:`第 ${a.no}${b.no>a.no?'–'+b.no:''} 小節`};
+}
 function lyShow(keep){
   if(!ly){KCTL?.abort();if(VST!=='idle'){VON=false;VD.stop().catch(()=>{})}}
   $('#ly-in').placeholder=!VD&&small()?'輸入假名，或按鍵盤上的麥克風':'貼上或輸入假名，按 Enter 填入';
   document.body.classList.toggle('lymode',!!ly);$('#lybar').hidden=!ly;
-  if(ly){$('#lyv').innerHTML=Array.from({length:S.lyr},(_,v)=>`<button data-a="lyrow" data-v="${v}" class="${v===ly.v?'on':''}">第 ${v+1} 行</button>`).join('')+`<button data-a="lyadd">加一行歌詞</button><button data-a="lycopy">複製第 ${ly.v+1} 行</button>${LC?'<button data-a="lypaste">貼上整行</button>':''}<button data-a="lydel">刪除這一行</button>`;
+  if(ly){$('#lyv').innerHTML=Array.from({length:S.lyr},(_,v)=>`<button data-a="lyrow" data-v="${v}" class="${v===ly.v?'on':''}">第 ${v+1} 行</button>`).join('')+`<button data-a="lyadd">加一行歌詞</button><button data-a="lycopy">只複製這排第 ${ly.v+1} 行</button>${LC?'<button data-a="lypaste">貼上歌詞</button>':''}<button data-a="lycopyall">複製整首第 ${ly.v+1} 行</button><button data-a="lydel">刪除這一行</button>`;
     if(!keep)$('#ly-in').focus()}
   draw();
 }
@@ -1062,7 +1068,7 @@ $('#helpb').innerHTML=[['音符',[['輸入音符、休止符','1–7、0'],['同
  ['時值',[['變快（加線）','['],['變慢（減線）',']'],['三連音開關','T'],['連音線（連到下一個音）','S'],['連音線（連多拍）','Shift + → 選取後按 S']]],
  ['拍內微調',[['選一個音','直接點它，或按 Enter'],['選回整拍','再點一次，或按 Enter'],['改這個音的長短','[ ]，或按下方的按鈕'],['換到前後一個音','← →'],['替換這個音','1–7、0'],['刪除這個音','Backspace']]],
  ['記號',[['附點','.'],['高八度、低八度','↑ ↓'],['升記號 ♯','Shift + 3'],['降記號 ♭','B'],['還原記號 ♮','N']]],
- ['歌詞',[['開始或結束填歌詞','L'],['填入','Enter'],['用說的輸入','按「用說的」，說完按「停止」'],['換到前後一個音','輸入框空白時 ← →'],['換歌詞行','輸入框空白時 ↑ ↓'],['把一行歌詞帶到另一行','「複製第 1 行」再「貼上整行」'],['後面的歌詞整排移一格','Option + ← →'],['合併下一字（長音唱一個音）','Option + Enter'],['拆開','Option + Backspace'],['這個音不放字','_'],['幾個字放同一個音','(きみ)'],['離開','Esc']]],
+ ['歌詞',[['開始或結束填歌詞','L'],['填入','Enter'],['用說的輸入','按「用說的」，說完按「停止」'],['換到前後一個音','輸入框空白時 ← →'],['換歌詞行','輸入框空白時 ↑ ↓'],['把一行歌詞帶到另一行','「只複製這排第 1 行」再「貼上歌詞」'],['後面的歌詞整排移一格','Option + ← →'],['合併下一字（長音唱一個音）','Option + Enter'],['拆開','Option + Backspace'],['這個音不放字','_'],['幾個字放同一個音','(きみ)'],['離開','Esc']]],
  ['編輯與畫面',[['輸出目前這首 PDF','Cmd + P'],['還原、重做','Cmd + Z、Cmd + Shift + Z'],['複製、剪下、貼上','Cmd + C、X、V'],['選取多拍','Shift + ← →'],['選整小節','點小節左上角的數字'],['放大、縮小','Cmd 和 +、Cmd 和 -']]]]
  .map(([h,r])=>`<h3>${h}</h3><dl>${r.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`).join('')+'<p style="font-size:14px;color:var(--mute)">平常按 [ ] 會調整整拍；進入拍內微調後，只調整選到的那個音。其他記號平常加在這一拍的最後一個音。</p>';
 
