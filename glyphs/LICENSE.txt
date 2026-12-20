@@ -1,0 +1,2 @@
+Glyph outlines derived from Noto Sans CJK JP (Copyright 2014-2021 Adobe).
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
