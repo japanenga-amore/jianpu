@@ -29,7 +29,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </style>
 <nav id="bar" aria-label="工具列">
   <button data-a="songs"><svg viewBox="0 0 24 24"><path d="M4 6h10M4 11h10M4 16h6M17 18V8l4 2"/><circle cx="15" cy="18" r="2"/></svg>歌曲</button>
-  <button data-a="pdf"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M12 10v7M9 14.5l3 3 3-3"/></svg>輸出PDF</button>
+  <button data-a="pdfopen"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M12 10v7M9 14.5l3 3 3-3"/></svg>輸出PDF</button>
   <hr>
   <button data-a="info"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>曲目資訊</button>
   <button data-a="lyric"><svg viewBox="0 0 24 24"><path d="M9 17V5l10-2v12"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/><path d="M4 22h16"/></svg>歌詞</button>
@@ -138,6 +138,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .panel input,.panel select{width:100%;height:44px;font:16px "Noto Sans JP","Noto Sans TC",sans-serif;color:var(--ink);background:#fff;border:1px solid #d5d8df;border-radius:9px;padding:0 12px;margin-top:3px}
 .wide{width:100%;min-height:44px;border-radius:9px;background:var(--soft);font-size:15px;margin-top:8px}.wide:hover{background:#eceef2}.wide.go{background:var(--acc);color:#fff}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}#songs p{font-size:14px;color:var(--mute);margin:10px 0 0}
+#pdfp p{font-size:14px;color:var(--mute);margin:4px 0 0}#plist{list-style:none;margin:10px 0 4px;padding:0;border-top:1px solid var(--line);max-height:44dvh;overflow-y:auto}#plist li{border-bottom:1px solid var(--line)}
+#plist button{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:7px 6px;text-align:left;font-size:15px;border-radius:8px;overflow-wrap:anywhere}#plist button:hover{background:var(--soft)}#plist small{display:block;font-size:13px;color:var(--mute)}
+#plist i{flex:none;width:26px;height:26px;border:1.5px solid #b9bec9;border-radius:7px;display:grid;place-items:center;font-style:normal;font-size:14px}#plist [aria-checked=true] i{background:var(--acc);border-color:var(--acc);color:#fff}#pgo:disabled{opacity:.4;cursor:default}
 #slist{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line)}
 #slist li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
 #slist .o{flex:1;text-align:left;padding:9px 8px;min-height:52px;font-size:15px;overflow-wrap:anywhere;border-radius:8px}#slist .o:hover{background:var(--soft)}
@@ -163,6 +166,15 @@ dt{color:var(--ink)}dd{margin:0;color:var(--mute);text-align:right}
   <div class="two"><button class="wide" data-a="backup">存檔（這首）</button><button class="wide" data-a="backupall">全部備份</button></div>
   <button class="wide" data-a="open">讀取檔案</button>
   <p>存檔會下載一個備份檔。讀取可以選這裡的備份檔，或「簡譜匠」的舊檔，一次可以選好幾個。</p>
+</section>
+<section id="pdfp" class="panel" hidden aria-label="輸出 PDF">
+  <header><h2>輸出 PDF</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
+  <button class="wide go" data-a="pdf">只輸出目前這首</button>
+  <h3>一次輸出多首</h3>
+  <p>勾選的先後就是 PDF 裡的順序，每首從新的一頁開始，合成一個檔案。</p>
+  <button class="wide" id="pall" data-a="pickall">全選</button>
+  <ul id="plist"></ul>
+  <button class="wide go" id="pgo" data-a="pdfmany">輸出</button>
 </section>
 <section id="info" class="panel" hidden aria-label="曲目資訊">
   <header><h2>曲目資訊</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
@@ -366,9 +378,13 @@ const A={
   backup(){lyDone();const t=S.meta.title||'未命名';return saveFile(t+' 備份.json',JSON.stringify({app:'jianpu',v:1,songs:[{id:lib.cur,data:S}]}))},
   backupall(){lyDone();save();const d=new Date(),z=n=>String(n).padStart(2,'0'),songs=lib.list.map(x=>({id:x.id,data:readSong(x.id)})).filter(x=>x.data);
     return saveFile(`簡譜打歌 全部備份 ${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}.json`,JSON.stringify({app:'jianpu',v:1,songs}))},
-  async pdf(){
-    if(BUSY)return;lyDone();BUSY=true;say('正在產生 PDF…');stat();
-    try{const f=await makePDF();if(f)await saveFile((S.meta.title||'未命名')+'.pdf',f.blob,f.miss.length?`有 ${f.miss.length} 個字印不出來：${f.miss.join(' ')}`:'')}
+  pdfopen(){if(lib.list.length<2)return A.pdf();lyDone();save();PICK=PICK.filter(i=>lib.list.some(x=>x.id===i));panel('#pdfp');pickFill()},
+  picksong(id){PICK=PICK.includes(id)?PICK.filter(x=>x!==id):[...PICK,id];pickFill()},
+  pickall(){const all=songsByTime().filter(x=>x.n).map(x=>x.id);PICK=all.every(i=>PICK.includes(i))?[]:[...PICK,...all.filter(i=>!PICK.includes(i))];pickFill()},
+  pdfmany(){if(PICK.length)return A.pdf([...PICK])},
+  async pdf(ids){
+    if(BUSY)return;lyDone();ids=Array.isArray(ids)?ids:null;BUSY=true;say('正在產生 PDF…');stat();
+    try{const f=await makePDF(ids);if(f&&await saveFile(f.name+'.pdf',f.blob,f.miss.length?`有 ${f.miss.length} 個字印不出來：${f.miss.join(' ')}`:''))if(ids){PICK=[];panel()}}
     catch(e){say('PDF 沒有產生成功，請檢查網路後再試一次')}
     BUSY=false;stat()},
   lyric(){
@@ -463,9 +479,16 @@ function slurs(){const st=[],out=[];for(const p of noteList()){if(p.x.se&&st.len
 const span=()=>range?[Math.min(range.a,range.b),Math.max(range.a,range.b)]:[S.cur,S.cur];
 function step(from,to,none){if(!from.length){say(none);return stat()}to.push(snap());S=JSON.parse(from.pop());norm();mic=-1;range=null;PV=null;if(ly&&(!lyX()||lyX().n==='0'||ly.v>=S.lyr))ly=null;save();lyShow(true);if(!$('#sizes').hidden)sizeFill();if(!$('#info').hidden)fill();draw()}
 function setZoom(z){zoom=Math.round(Math.max(.5,Math.min(2,z))*10)/10;draw()}
-function panel(id){for(const p of ['#info','#help','#sizes','#rows','#songs'])$(p).hidden=p!==id||!$(p).hidden;if(!id||$(id).hidden)document.activeElement?.blur()}
+function panel(id){for(const p of ['#info','#help','#sizes','#rows','#songs','#pdfp'])$(p).hidden=p!==id||!$(p).hidden;if(!id||$(id).hidden)document.activeElement?.blur()}
 
-let DEL='', BUSY=false;
+let DEL='', BUSY=false, PICK=[]; // PICK：要一起輸出的歌，照勾選順序
+const songsByTime=()=>[...lib.list].sort((a,b)=>b.t-a.t);
+function pickFill(){
+  const u=$('#plist'),st=u.scrollTop,full=songsByTime(),able=full.filter(x=>x.n);
+  u.innerHTML=full.map(x=>{const k=PICK.indexOf(x.id);return `<li><button role="checkbox" aria-checked="${k>=0}" data-a="picksong" data-v="${esc(x.id)}"${x.n?'':' disabled style="opacity:.45"'}><i>${k>=0?k+1:''}</i><span>${esc(x.title||'未命名')}<small>${x.n?(x.n|0)+' 小節':'還沒有音符'}</small></span></button></li>`}).join('');u.scrollTop=st;
+  $('#pall').textContent=able.length&&able.every(x=>PICK.includes(x.id))?'全部取消':'全選';
+  $('#pgo').disabled=!PICK.length;$('#pgo').textContent=PICK.length?`輸出這 ${PICK.length} 首`:'請先勾選歌曲';
+}
 const lyDone=()=>{if(ly){A.lyfill(true);ly=null;PV=null;LEFT='';$('#ly-in').value='';lyShow()}};
 function songFill(){
   const u=$('#slist'),d=t=>{const x=new Date(t);return t?`${x.getMonth()+1}月${x.getDate()}日 ${x.getHours()}:${String(x.getMinutes()).padStart(2,'0')}`:''};
@@ -559,11 +582,18 @@ async function saveFile(name,data,note=''){
 const GLY={};
 const shard=k=>GLY[k]??=fetch('glyphs/'+k+'.json').then(r=>r.ok?r.json():r.status===404?{}:Promise.reject(r.status)).catch(e=>{delete GLY[k];throw e});
 const n2=v=>String(Math.round(v*100)/100);
-async function makePDF(){
-  const keep={S,cur:S.cur};let html;
-  S=JSON.parse(snap());while(S.beats.length&&empty(S.beats.at(-1)))S.beats.pop();
-  if(!S.beats.length){S=keep.S;say('還沒有音符，沒有東西可以輸出');return null}
-  try{html=render(false,794)}finally{S=keep.S;draw()}
+async function makePDF(ids){ // ids：要輸出的歌；沒給就是目前這首
+  const keep=S,html=[],names=[];
+  try{
+    for(const id of ids||[lib.cur]){
+      const d=!ids||id===lib.cur?JSON.parse(JSON.stringify(keep)):readSong(id);if(!d)continue;
+      S=clean(d);norm();while(S.beats.length&&empty(S.beats.at(-1)))S.beats.pop();
+      if(!S.beats.length)continue;
+      names.push(S.meta.title||'未命名');html.push(...render(false,794));
+    }
+  }finally{S=keep;draw()}
+  if(!html.length){say('還沒有音符，沒有東西可以輸出');return null}
+  const d=new Date(),z=n=>String(n).padStart(2,'0'),name=names.length>1?`簡譜 ${names.length}首 ${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`:names[0],ttl=names.join('、');
   const box=document.createElement('div');box.innerHTML=html.join('');
   const keyOf=(c,med)=>med?'medium':(c.codePointAt(0)>>8).toString(16).padStart(2,'0');
   const skip=e=>e.matches('.ph,.bn,.ui,rect')||(e.matches('.meta')&&e.querySelector('.ph'));
@@ -619,7 +649,7 @@ async function makePDF(){
   put('%PDF-1.4\n%');put(new Uint8Array([0xe2,0xe3,0xcf,0xd3,10]));
   obj(1,'<</Type/Catalog/Pages 2 0 R>>');
   obj(2,`<</Type/Pages/Count ${svgs.length}/Kids[${svgs.map((_,i)=>4+i*2+' 0 R').join(' ')}]>>`);
-  const hex='FEFF'+[...Array(S.meta.title.length).keys()].map(i=>S.meta.title.charCodeAt(i).toString(16).padStart(4,'0')).join('');
+  const hex='FEFF'+[...Array(ttl.length).keys()].map(i=>ttl.charCodeAt(i).toString(16).padStart(4,'0')).join('');
   obj(3,`<</Title<${hex}>/Producer(jianpu)>>`);
   for(let i=0;i<svgs.length;i++){
     let b=enc.encode(`${K.toFixed(6)} 0 0 ${(-K).toFixed(6)} 0 841.89 cm 0 g 0 G\n`+walk(svgs[i])),flt='';
@@ -629,7 +659,7 @@ async function makePDF(){
   }
   const at=len,n=4+svgs.length*2;
   put(`xref\n0 ${n}\n0000000000 65535 f \n`+Array.from({length:n-1},(_,i)=>String(off[i+1]).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${n}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${at}\n%%EOF\n`);
-  return {blob:new Blob(parts,{type:'application/pdf'}),miss:[...miss]};
+  return {name,blob:new Blob(parts,{type:'application/pdf'}),miss:[...miss]};
 }
 let ROWS=[], FIT=1; // FIT：排成一頁時縮小的比例
 function rowFill(){
@@ -949,7 +979,7 @@ $('#helpb').innerHTML=[['音符',[['輸入音符、休止符','1–7、0'],['同
  ['拍內微調',[['選一個音','直接點它，或按 Enter'],['選回整拍','再點一次，或按 Enter'],['改這個音的長短','[ ]，或按下方的按鈕'],['換到前後一個音','← →'],['替換這個音','1–7、0'],['刪除這個音','Backspace']]],
  ['記號',[['附點','.'],['高八度、低八度','↑ ↓'],['升記號 ♯','Shift + 3'],['降記號 ♭','B'],['還原記號 ♮','N']]],
  ['歌詞',[['開始或結束填歌詞','L'],['填入','Enter'],['用說的輸入','按「用說的」，說完按「停止」'],['換到前後一個音','輸入框空白時 ← →'],['換歌詞行','輸入框空白時 ↑ ↓'],['後面的歌詞整排移一格','Option + ← →'],['合併下一字（長音唱一個音）','Option + Enter'],['拆開','Option + Backspace'],['這個音不放字','_'],['幾個字放同一個音','(きみ)'],['離開','Esc']]],
- ['編輯與畫面',[['輸出 PDF','Cmd + P'],['還原、重做','Cmd + Z、Cmd + Shift + Z'],['複製、剪下、貼上','Cmd + C、X、V'],['選取多拍','Shift + ← →'],['選整小節','點小節左上角的數字'],['放大、縮小','Cmd 和 +、Cmd 和 -']]]]
+ ['編輯與畫面',[['輸出目前這首 PDF','Cmd + P'],['還原、重做','Cmd + Z、Cmd + Shift + Z'],['複製、剪下、貼上','Cmd + C、X、V'],['選取多拍','Shift + ← →'],['選整小節','點小節左上角的數字'],['放大、縮小','Cmd 和 +、Cmd 和 -']]]]
  .map(([h,r])=>`<h3>${h}</h3><dl>${r.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`).join('')+'<p style="font-size:14px;color:var(--mute)">平常按 [ ] 會調整整拍；進入拍內微調後，只調整選到的那個音。其他記號平常加在這一拍的最後一個音。</p>';
 
 const hot=self.claude?.hot;hot?.snapshot?.(()=>({S,id:lib.cur,undo:undo.slice(-40),zoom}));
