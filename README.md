@@ -20,10 +20,11 @@
 | --- | --- |
 | `index.html` | 整個工具，畫面和程式都在這裡 |
 | `glyphs/` | 輸出 PDF 時用的字形 |
+| `lib/` | 獨立網址用的日文讀音字典，把漢字轉成假名 |
 
 ## 怎麼使用
 
-平常請直接打開 Claude 裡的「簡譜打歌」，這個專案是程式的備份。
+可以放在 GitHub Pages 當成網頁使用，也可以在 Claude 裡打開。
 
 要在自己的電腦執行，先下載整個專案，在資料夾裡執行：
 
@@ -33,12 +34,14 @@ python3 -m http.server 8000
 
 再用瀏覽器打開 `http://localhost:8000`。不要直接點開 `index.html`，這樣 PDF 會讀不到字形。
 
-「用說的」和「漢字轉假名」只能在 Claude 裡使用，其他地方不會出現這兩個按鈕。
+「用說的」在 Claude 裡使用 Claude 的語音辨識，在獨立網址則使用瀏覽器內建的辨識。「漢字轉假名」在 Claude 裡由 Claude 轉換，在獨立網址則使用 `lib/` 的字典。
 
 ## 歌曲不在這裡
 
 歌存在使用者的瀏覽器裡，不會放進這個專案。請在「歌曲」按「全部備份」另外保存。
 
-## 字形授權
+## 授權
 
 `glyphs/` 取自 Noto Sans CJK JP，使用 SIL Open Font License 1.1，詳見 `glyphs/LICENSE.txt`。
+
+`lib/` 取自 kuromoji.js 0.1.2，使用 Apache License 2.0，詳見 `lib/LICENSE-2.0.txt` 和 `lib/NOTICE.md`。
