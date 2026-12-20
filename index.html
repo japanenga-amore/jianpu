@@ -156,7 +156,7 @@ dt{color:var(--ink)}dd{margin:0;color:var(--mute);text-align:right}
 .sz output{text-align:center;font-size:15px}.sz button{height:44px;border-radius:9px;background:var(--soft);font-size:20px}
 .seg{display:flex;gap:6px}.seg button{flex:1 1 0;height:44px;border-radius:9px;background:var(--soft);font-size:15px;white-space:nowrap;padding:0 4px}.seg button:first-child{flex-grow:1.7}.seg.even button:first-child{flex-grow:1}.grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.grid5 button{height:44px;border-radius:9px;background:var(--soft);font-size:15px;padding:0}.grid5 button.on,.seg button.on{background:var(--acc);color:#fff}
 .panel .ck{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:14px;font-size:15px;color:var(--ink)}.panel .ck input{width:20px;height:20px;margin:0;accent-color:var(--acc)}
-#meter p,#rows p{font-size:14px;color:var(--mute);margin:8px 0 0}
+#sizeN:empty{display:none}#sizeN,#meter p,#rows p{font-size:14px;color:var(--mute);margin:8px 0 0}
 #sizer{margin-top:14px;min-height:44px;padding:0 14px;border-radius:9px;background:var(--soft);font-size:14px}
 @media(max-width:760px){.panel{right:12px;top:12px}#sizes,#rows,#meter{top:auto;bottom:12px;max-height:56dvh}}
 </style>
@@ -193,6 +193,7 @@ dt{color:var(--ink)}dd{margin:0;color:var(--mute);text-align:right}
 <section id="sizes" class="panel" hidden aria-label="字體大小">
   <header><h2>字體大小與行距</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
   <div id="sizeb"></div>
+  <p id="sizeN"></p>
   <button id="sizer" data-a="sizereset">全部恢復預設</button>
 </section>
 <section id="meter" class="panel" hidden aria-label="變換拍號">
@@ -207,7 +208,7 @@ dt{color:var(--ink)}dd{margin:0;color:var(--mute);text-align:right}
   <header><h2>每行小節數</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
   <h3>整首</h3><div class="seg" id="rAll"></div>
   <h3 id="rHere">游標所在的這一行</h3><div class="seg" id="rOne"></div>
-  <label class="ck"><input type="checkbox" id="oneck">18 小節以內，自動排成一頁</label>
+  <label class="ck"><input type="checkbox" id="oneck">18 小節以內排成一頁，超過的最多兩頁</label>
   <p id="rMsg"></p>
 </section>
 <section id="help" class="panel" hidden aria-label="快捷鍵說明">
@@ -719,7 +720,8 @@ function meterFill(){
   $('#mtT').innerHTML=TS.map(t=>`<button data-a="mset" data-v="${t}" class="${t===B[i].ts?'on':''}" aria-pressed="${t===B[i].ts}">${t}</button>`).join('');
   $('#mtP').textContent=(MS==='on'?'從這一小節一直用到下一次變換。要轉回來，點後面的小節再選一次。':'用完會自動轉回原本的拍號。')+'要改別的小節，直接點譜面。';
 }
-let ROWS=[], FIT=1; // FIT：排成一頁時縮小的比例
+let ROWS=[], FIT=1, LIM=1; // FIT：縮小的比例；LIM：最多幾頁（18 小節以內 1 頁，其他 2 頁）
+const fitTxt=()=>small()||!S.one||FIT===1?'':FIT?`為了排在${LIM>1?'兩':'一'}頁內，音符和歌詞已縮小到 ${Math.round(FIT*100)}%。`:`內容太多，排不進${LIM>1?'兩':'一'}頁。可以把字體或行距調小，或每行多排幾小節。`;
 function rowFill(){
   if($('#rows').hidden)return;
   const R=ROWS.find(q=>S.cur>=q.bars[0].from&&S.cur<=q.bars.at(-1).to)||ROWS[0],own=S.beats[R.bars[0].from].row||0,a=R.bars[0].no,b=R.bars.at(-1).no;
@@ -728,7 +730,7 @@ function rowFill(){
   $('#rHere').textContent=`只改這一行（第 ${a}${b>a?'–'+b:''} 小節）`;
   const t=ROWS.filter(q=>q.tight).map(q=>q.bars[0].no+'–'+q.bars.at(-1).no);
   $('#oneck').checked=S.one;
-  $('#rMsg').textContent=(!FIT?'內容太多，排不進一頁。可以把字體或行距調小，或每行多排幾小節。':FIT<1&&!small()?`為了排成一頁，音符和歌詞已縮小到 ${Math.round(FIT*100)}%。`:'')+(small()?'手機螢幕較窄，排不下時會自動減少；電腦上的 A4 譜面會照這裡的設定。':t.length?`第 ${t.join('、')} 小節太密，音符已自動縮小。可以把那一行改少一點。`:'自動：依照音符和歌詞的密度，每行排 1 到 4 小節。點別的小節，可以單獨設定那一行。');
+  $('#rMsg').textContent=fitTxt()+(small()?'手機螢幕較窄，排不下時會自動減少；電腦上的 A4 譜面會照這裡的設定。':t.length?`第 ${t.join('、')} 小節太密，音符已自動縮小。可以把那一行改少一點。`:'自動：依照音符和歌詞的密度，每行排 1 到 4 小節。點別的小節，可以單獨設定那一行。');
 }
 function lyShow(keep){
   if(!ly){KCTL?.abort();if(VST!=='idle'){VON=false;VD.stop().catch(()=>{})}}
@@ -812,30 +814,35 @@ function render(sm,W){ // 排版，回傳每一頁的 SVG
   LF=S.fonts.lyric/K;LH=S.fonts.lead/100;LAY=new Map();POS={};LOW=8;
   for(const c of S.beats)if(c.notes?.length){const l=lines(c);c.notes.forEach((n,k)=>{LOW=Math.max(LOW,l[k]?3+l[k]*4:0,n.o<0?11+l[k]*4+(-n.o-1)*6:0)})}
   const UP=66, HD=header(W,M,sm), B=bars(), K0=K;
-  let rows,row,DOWN,top,bot;
+  let rows,row,DOWN,top,bot,top2;
+  const used=B.filter(b=>S.beats.slice(b.from,b.to+1).some(c=>!empty(c))).length;LIM=used<=18?1:2;
   const plan=(z,t)=>{ // z：縮放比例，t：留白收緊的程度 0–1
   K=K0*z;IW=(W-2*M)/K;rows=[];row=null;
   DOWN=S.lyr?LOW+7+LF*1.2+(S.lyr-1)*LF*LH+24-16*t:Math.max(LOW+8,38-16*t);
-  top=HD.end+(sm?10:42-26*t)+UP*K;bot=56-16*t;
+  top=HD.end+(sm?10:42-26*t)+UP*K;bot=LIM>1?56:56-16*t;top2=60-20*t+UP*K;
   B.forEach((b,bi)=>{
     b.no=bi+1;b.n=b.to-b.from+1;b.tw=b.chg?(b.ts.length>3?30:23):0;b.w=b.tw;for(let i=b.from;i<=b.to;i++)b.w+=cw(S.beats[i]);
     const own=S.beats[b.from].row||0,wide=row&&row.w+b.w+(row.n+b.n)*(!sm&&row.bars.length<2?F*.31:G)>IW; // 電腦上盡量每行至少 2 小節
     if(!row||(sm?wide||row.bars.length>=(S.per||4):own||(row.max?row.bars.length>=row.max:wide||row.bars.length>=4)))rows.push(row={bars:[],w:0,n:0,max:sm?0:own||S.per});
     row.bars.push(b);row.w+=b.w;row.n+=b.n;
   });
-  return top+(rows.length-1)*(UP+DOWN)*K+DOWN*K<=H-bot;
+  let n=1,y=top;rows.forEach((_,i)=>{if(i&&y+DOWN*K>H-bot+.01){n++;y=top2}y+=(UP+DOWN)*K});
+  return n<=LIM;
   };
-  const used=B.filter(b=>S.beats.slice(b.from,b.to+1).some(c=>!empty(c))).length;
   FIT=1;
-  if(!plan(1,0)&&!sm&&S.one&&used<=18){ // 先收緊留白，還不夠才縮小
-    let ok=plan(1,.5)||plan(1,1);
-    for(let z=.97;!ok&&z>=.4;z-=.03)if(ok=plan(z,1))FIT=z;
+  if(!plan(1,0)&&!sm&&S.one){ // 先收緊留白，還不夠才縮小
+    let ok=false;
+    for(;;){
+      ok=plan(1,0)||plan(1,.5)||plan(1,1);FIT=1;
+      for(let z=.97;!ok&&z>=.4;z-=.03)if(ok=plan(z,1))FIT=z;
+      if(ok||LIM===2)break;LIM=2; // 一頁真的放不下，才用兩頁
+    }
     if(!ok){plan(1,0);FIT=0}
   }
   ROWS=rows;let pg=0;
   const pages=[[]];let y=top;const lastB=B.filter(b=>S.beats.slice(b.from,b.to+1).some(c=>!empty(c))).at(-1);
   rows.forEach((r,ri)=>{
-    if(!sm&&y+DOWN*K>H-bot+.01&&pages.at(-1).length){pages.push([]);y=60+UP*K}
+    if(!sm&&y+DOWN*K>H-bot+.01&&pages.at(-1).length){pages.push([]);y=top2}
     let g=(IW-r.w)/r.n,sc=1;
     if(ri===rows.length-1&&!(r.max&&r.bars.length===r.max&&r.bars.at(-1).full))g=Math.min(g,Math.max(G*1.45,r.max?pg:0));
     if(g<F*.3){g=F*.3;sc=IW/(r.w+g*r.n)}
@@ -1021,11 +1028,11 @@ $('#f-key').innerHTML=KEYS.map(k=>`<option value="${k}">1=${k}</option>`).join('
 $('#f-ts').innerHTML=TS.map(k=>`<option>${k}</option>`).join('');
 const fill=()=>document.querySelectorAll('[data-m]').forEach(f=>f.value=S.meta[f.dataset.m]??'');
 $('#sizeb').innerHTML=Object.entries(FR).map(([k,[a,b,t,st]])=>`<div class="sz"><label for="z-${k}">${t}</label><input type="range" id="z-${k}" data-z="${k}" min="${a}" max="${b}" step="${st||1}"><button data-a="size" data-v="${k}" data-d="-1" aria-label="${t}縮小">−</button><output id="o-${k}"></output><button data-a="size" data-v="${k}" data-d="1" aria-label="${t}放大">+</button></div>`).join('');
-function sizeFill(){for(const k in FR){$('#z-'+k).value=S.fonts[k];$('#o-'+k).textContent=sizeTxt(k)}}
+function sizeFill(){for(const k in FR){$('#z-'+k).value=S.fonts[k];$('#o-'+k).textContent=sizeTxt(k)}$('#sizeN').textContent=fitTxt()}
 const sizeTxt=k=>k==='lead'?(S.fonts[k]/100).toFixed(1):S.fonts[k];
 $('#oneck').addEventListener('change',e=>{const v=e.target.checked;e.target.blur();edit(()=>{S.one=v})});
 let zHeld=null;
-$('#sizeb').addEventListener('input',e=>{const k=e.target.dataset.z;if(!k)return;if(!zHeld){zHeld=snap();undo.push(zHeld);redo=[]}S.fonts[k]=+e.target.value;$('#o-'+k).textContent=sizeTxt(k);save();draw()});
+$('#sizeb').addEventListener('input',e=>{const k=e.target.dataset.z;if(!k)return;if(!zHeld){zHeld=snap();undo.push(zHeld);redo=[]}S.fonts[k]=+e.target.value;$('#o-'+k).textContent=sizeTxt(k);save();draw();$('#sizeN').textContent=fitTxt()});
 $('#sizeb').addEventListener('change',()=>{zHeld=null});
 let held=null;
 $('#info').addEventListener('focusin',e=>{if(e.target.dataset.m)held=snap()});
