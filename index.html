@@ -445,7 +445,6 @@ const A={
   lymove(d){const N=lyNotes(),j=N.findIndex(p=>p.x===lyX());lySel(N[Math.max(0,Math.min(N.length-1,j+d))],ly.v);draw();$('#ly-in').focus()},
   lyrow(v){A.lyfill(true);ly.v=Math.max(0,Math.min(S.lyr-1,v));draw();lyShow()},
   lyadd(){A.lyfill(true);if(S.lyr>=12)return say('最多 12 行歌詞'),stat();edit(()=>{S.lyr++});if(ly)ly.v=S.lyr-1;lyShow();say('已加一行歌詞');stat()},
-  lycopyall(){A.lycopy(true)},
   lycopy(whole){ // 平常只複製游標所在那一排譜下面的一行
     A.lyfill(true);const v=ly.v,all=noteList(),R=lyRow(),N=whole===true?all:all.filter(p=>p.i>=R.from&&p.i<=R.to),a=N.map(p=>p.x.ly?.[v]||''),name=whole===true?'整首':R.name;
     if(!a.some(Boolean)){say(`${name}的第 ${v+1} 行還沒有歌詞${whole===true?'':'，請先點要複製的那一排'}`);stat();return $('#ly-in').focus()}
@@ -756,7 +755,7 @@ function lyShow(keep){
   if(!ly){KCTL?.abort();if(VST!=='idle'){VON=false;VD.stop().catch(()=>{})}}
   $('#ly-in').placeholder=!VD&&small()?'輸入假名，或按鍵盤上的麥克風':'貼上或輸入假名，按 Enter 填入';
   document.body.classList.toggle('lymode',!!ly);$('#lybar').hidden=!ly;
-  if(ly){$('#lyv').innerHTML=Array.from({length:S.lyr},(_,v)=>`<button data-a="lyrow" data-v="${v}" class="${v===ly.v?'on':''}">第 ${v+1} 行</button>`).join('')+`<button data-a="lyadd">加一行歌詞</button><button data-a="lycopy">只複製這排第 ${ly.v+1} 行</button>${LC?'<button data-a="lypaste">貼上歌詞</button>':''}<button data-a="lycopyall">複製整首第 ${ly.v+1} 行</button><button data-a="lydel">刪除這一行</button>`;
+  if(ly){$('#lyv').innerHTML=Array.from({length:S.lyr},(_,v)=>`<button data-a="lyrow" data-v="${v}" class="${v===ly.v?'on':''}">第 ${v+1} 行</button>`).join('')+`<button data-a="lyadd">加一行歌詞</button><button data-a="lycopy">只複製這排第 ${ly.v+1} 行</button>${LC?'<button data-a="lypaste">貼上歌詞</button>':''}<button data-a="lydel">刪除這一行</button>`;
     if(!keep)$('#ly-in').focus()}
   draw();
 }
