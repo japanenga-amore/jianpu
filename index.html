@@ -143,6 +143,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #pdfp p{font-size:14px;color:var(--mute);margin:4px 0 0}#plist{list-style:none;margin:10px 0 4px;padding:0;border-top:1px solid var(--line);max-height:44dvh;overflow-y:auto}#plist li{border-bottom:1px solid var(--line)}
 #plist button{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:7px 6px;text-align:left;font-size:15px;border-radius:8px;overflow-wrap:anywhere}#plist button:hover{background:var(--soft)}#plist small{display:block;font-size:13px;color:var(--mute)}
 #plist i{flex:none;width:26px;height:26px;border:1.5px solid #b9bec9;border-radius:7px;display:grid;place-items:center;font-style:normal;font-size:14px}#plist [aria-checked=true] i{background:var(--acc);border-color:var(--acc);color:#fff}#pgo:disabled{opacity:.4;cursor:default}
+#wipe{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}#wipe p{color:#a3261c}.wide.danger{color:#a3261c}.wide.danger.sure{background:#a3261c;color:#fff}
 #slist{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line)}
 #slist li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
 #slist .o{flex:1;text-align:left;padding:9px 8px;min-height:52px;font-size:15px;overflow-wrap:anywhere;border-radius:8px}#slist .o:hover{background:var(--soft)}
@@ -168,6 +169,7 @@ dt{color:var(--ink)}dd{margin:0;color:var(--mute);text-align:right}
   <div class="two"><button class="wide" data-a="backup">存檔（這首）</button><button class="wide" data-a="backupall">全部備份</button></div>
   <button class="wide" data-a="open">讀取檔案</button>
   <p>存檔會下載一個備份檔。讀取可以選這裡的備份檔，或「簡譜匠」的舊檔，一次可以選好幾個。</p>
+  <div id="wipe"></div>
 </section>
 <section id="pdfp" class="panel" hidden aria-label="輸出 PDF">
   <header><h2>輸出 PDF</h2><button class="x" data-a="close" aria-label="關閉">×</button></header>
@@ -400,10 +402,14 @@ const A={
     if(!e)return say('後面還沒有音可以連');
     s.x.ss=1;e.x.se=1;say('已加上連音線')})},
   open(){$('#file').click()},
-  songs(){panel('#songs');songFill()},
+  songs(){DEL='';panel('#songs');songFill()},
   newsong(){swap(fresh(),newId());save();panel();draw();say('已新增一首空白的歌');stat()},
   opensong(id){const d=readSong(id);if(!d)return say('這首歌讀不出來'),stat();swap(d,id);save();panel();say('');stat()},
   delask(id){DEL=id;songFill()},
+  wipeask(){DEL='*';songFill()},
+  wipe(){ // 刪除全部歌曲，留下一首空白的
+    DEL='';for(const x of lib.list)try{localStorage.removeItem(SONG+x.id)}catch(e){}
+    lib.list=[];swap(fresh(),newId());save();songFill();say('已刪除全部歌曲');stat()},
   delsong(id){
     if(id===lib.cur&&ly){ly=null;PV=null;LEFT='';$('#ly-in').value='';lyShow()} // 沒填完的歌詞一起丟掉，免得又存回去
     DEL='';lib.list=lib.list.filter(x=>x.id!==id);try{localStorage.removeItem(SONG+id);localStorage.setItem(LIB,JSON.stringify(lib))}catch(e){}
@@ -557,6 +563,8 @@ function pickFill(){
 const lyDone=()=>{if(ly){A.lyfill(true);ly=null;PV=null;LEFT='';$('#ly-in').value='';lyShow()}};
 function songFill(){
   const u=$('#slist'),d=t=>{const x=new Date(t);return t?`${x.getMonth()+1}月${x.getDate()}日 ${x.getHours()}:${String(x.getMinutes()).padStart(2,'0')}`:''};
+  const n=lib.list.length;
+  $('#wipe').innerHTML=n<2?'':DEL==='*'?`<p>確定要刪除全部 ${n} 首歌嗎？刪除後沒辦法還原。還沒備份的話，請先按上面的「全部備份」。</p><div class="two"><button class="wide danger sure" data-a="wipe">確定全部刪除</button><button class="wide" data-a="delask" data-v="-">取消</button></div>`:`<button class="wide danger" data-a="wipeask">全部刪除（${n} 首）</button>`;
   u.innerHTML=[...lib.list].sort((a,b)=>b.t-a.t).map(x=>`<li class="${x.id===lib.cur?'cur':''}"><button class="o" data-a="opensong" data-v="${esc(x.id)}">${esc(x.title||'未命名')}<small>${x.n|0} 小節　${d(+x.t)}${x.id===lib.cur?'　目前這首':''}</small></button>${DEL===x.id?`<button class="d sure" data-a="delsong" data-v="${esc(x.id)}">確定刪除</button><button class="d" data-a="delask" data-v="-">取消</button>`:`<button class="d" data-a="delask" data-v="${esc(x.id)}" aria-label="刪除 ${esc(x.title||'未命名')}">刪除</button>`}</li>`).join('')||'<li style="padding:12px 8px;color:var(--mute);font-size:14px">還沒有歌。開始輸入後會自動存在這裡。</li>';
 }
 /* ---------- 用說的輸入歌詞 ---------- */
